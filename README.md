@@ -64,6 +64,39 @@ for the Skoda cockpit.
 
 ## Changelog
 
+### 1.4.3 (compared with 1.4.2)
+
+- **Quicker menus while the map moves:** the deblocking thread runs at the
+  priority of the unit's own background work (10) instead of above it (11).
+  With 11 the unit's processor was fully used while the map moved, and the
+  work behind the menus (media, the file system, the interface's worker
+  threads) only got what was left, so clicking through menus or picking
+  music felt slow. The cockpit may show a few pictures a second fewer than
+  1.4.2's 25 (9, the slowest setting, gave 22). A `GAL_PLAYER_DEBLOCK_PRIORITY=11`
+  left on the unit from the 1.4.2 tests is dropped once; set it on the card
+  to keep 11.
+- **No Android Auto crash when the phone goes away:** gal could crash at
+  the moment the phone disconnected, when the player still confirmed a
+  picture after gal had closed the connection. The hook now checks the
+  connection first (from upstream, seen there on a `P4526` with a wireless
+  adapter). The hook log says `own.ack.guard result=armed` when the check
+  is active.
+- **Green menu Install updates the menu screen too:** up to now only the
+  software update brought a new menu, and only with a higher version
+  number. The green menu's Install now puts the package's screen in place
+  after an install has worked, pointed at the card it runs from (SD slot 1
+  or 2, or a USB stick). Uninstall removes the screen also when it fails.
+- **Cockpit map OFF / ON** in the green menu: switches the cockpit map off
+  without uninstalling (Android Auto then runs as stock) and on again; kept
+  by the next install. `GAL_DUALSCREEN_ENABLE=0` in the settings works now.
+- **Safer install:** the installer stops less often half way (13 spots
+  where the unit's shell ended the script when a copy or mount failed),
+  copies `NavActiveIgnore.jar` back when the start-up line is there but the
+  file is not (the map would go at every route start), and warns about a
+  `gal_dualscreen.conf` in the card's root, which overrides the installed
+  one. **Save logs** also takes the unit's crash records and the newest gal
+  crash file.
+
 ### 1.4.2 (compared with 1.4.1)
 
 - **Smoother cockpit map:** each picture is decoded about 18 % faster than
@@ -76,8 +109,8 @@ for the Skoda cockpit.
   about 40 % of the decoding work, runs on its own thread two rows behind the
   decoder, with bit-for-bit the same picture. Its priority sits above the
   unit's background programs (its own navigation among them) and below the
-  interface, so menus stay as quick; while the map moves the unit's
-  processor is now fully used (`GAL_PLAYER_DEBLOCK_THREAD`,
+  interface; while the map moves the unit's processor is now fully used,
+  which made menus slow (1.4.3 lowers it) (`GAL_PLAYER_DEBLOCK_THREAD`,
   `GAL_PLAYER_DEBLOCK_PRIORITY`; the player log's `deblock:` line shows
   how much the thread takes).
 - **Intra deblocking filters in NEON:** the filters for edges next to an
@@ -226,7 +259,8 @@ unit's own copy of the settings and takes effect after a reboot.
 
 The turn card setting and Cockpit map OFF/ON are kept by the next install;
 the other entries go back to the card's settings when you install again. The menu runs its scripts from
-the SD card, so leave the card in slot 1.
+the card it was installed from (the software update: SD slot 1; the green
+menu's Install: the slot or USB stick it ran from), so leave the card there.
 
 ## Status on the Superb (`P4526`)
 
@@ -238,6 +272,9 @@ the SD card, so leave the card in slot 1.
 | NEON decoder (smoothness) | Car-tested: 17 to 30 pictures a second instead of 9 to 10 |
 | The six NEON routines rewritten, deblocking set-up skipped where nothing is filtered (1.4.1) | Car-tested: no fault in about 30 minutes; the gain is within the drive's spread |
 | Deblocking on a second core, intra deblocking filters in NEON (1.4.2) | Car-tested: no fault; each picture decoded about 18 % faster than with 1.4.1, about 25 pictures a second, about 90 ms behind the phone |
+| Deblocking thread at priority 10 for quicker menus (1.4.3) | Not yet car-tested |
+| Crash guard at the phone's disconnect, green menu Install updating the menu (1.4.3) | Not yet car-tested |
+| Cockpit map OFF / ON in the green menu (1.4.3) | Not yet car-tested |
 | Cockpit delay behind the phone (1.4.0) | Car-tested: 0.03 to 0.2 s on average instead of about 2 s |
 | 3 pictures in flight instead of 4 (1.4.1) | Car-tested: 110 ms on average instead of 166 ms, same pictures a second |
 | Picture handover without a copy in the decoder (1.3.0) | Car-tested: runs fine; its own gain not measured separately |
@@ -275,7 +312,7 @@ needs editing. The ones this fork adds:
 | `GAL_PLAYER_COLOR` | auto | `old` for the colours before 1.3 |
 | `GAL_PLAYER_NEON` | 1 | 0 decodes without NEON (slower) |
 | `GAL_PLAYER_DEBLOCK_THREAD` | 1 | 0 deblocks in the decoder thread, as up to 1.4.1 |
-| `GAL_PLAYER_DEBLOCK_PRIORITY` | 11 | 9 leaves the deblocking thread only what the unit's own programs do not use (fewer pictures a second); 0 runs it at the decoder's priority |
+| `GAL_PLAYER_DEBLOCK_PRIORITY` | 10 | 11 as in 1.4.2 for a few more pictures a second, with slower menus; 9 leaves the deblocking thread only what the unit's own programs do not use (fewer pictures a second); 0 runs it at the decoder's priority |
 | `GAL_SECONDARY_MAX_UNACKED` | 3 | 4 as in 1.4.0 if the map gets jerkier; 8 as up to 1.3 |
 
 All settings are in the [Install guide](docs/Install.md#settings).
@@ -285,19 +322,20 @@ All settings are in the [Install guide](docs/Install.md#settings).
 From Git Bash on Windows with Docker Desktop, or on Linux and macOS:
 
 ```bash
-RELEASE_VERSION=v1.4.2-skoda ./build_local.sh
+RELEASE_VERSION=v1.4.3-skoda ./build_local.sh
 ```
 
-The package lands in `dist/` and its contents in `dist/sdcard/`. The head unit
-replaces the green menu only for a higher version number, which
+The package lands in `dist/` and its contents in `dist/sdcard/`. The software
+update replaces the green menu only for a higher version number (the green
+menu's Install replaces it whenever it differs), which
 `RELEASE_VERSION` gives: `X.Y.Z-betaN` counts as X·10000 + Y·1000 + Z·100 + N
 and a release as N = 99 (`v1.4.0-beta2` is 14002, `v1.4.0` 14099),
 whatever follows (`-skoda`). The first run builds FFmpeg with NEON once.
 Details are in [Development](docs/Development.md) and at the top of
 `build_local.sh`.
 
-Releases are named `mib-cluster-map_v1.4.2-skoda.zip`, test versions
-`mib-cluster-map_v1.4.2-betaN-skoda.zip`.
+Releases are named `mib-cluster-map_v1.4.3-skoda.zip`, test versions
+`mib-cluster-map_v1.4.3-betaN-skoda.zip`.
 
 ## Reporting a problem
 

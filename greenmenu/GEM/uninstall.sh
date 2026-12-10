@@ -16,7 +16,10 @@ fi
 # The menu screen the update copied. Its files stay on the card, and a
 # COLLECT.txt update brings it back for Save logs.
 ENGDEFS=/mnt/app/eso/hmi/engdefs
-if [ $RC -eq 0 ] && [ -f $ENGDEFS/cluster-map.esd ]; then
+# Removed in every state, a failed restore included (upstream cb98b2b): logs
+# can still be collected from the card (COLLECT.txt), which also brings the
+# screen back.
+if [ -f $ENGDEFS/cluster-map.esd ]; then
     if mount -uw /mnt/app 2>/dev/null; then
         rm -f $ENGDEFS/cluster-map.esd && echo "Removed the menu screen."
         mount -ur /mnt/app 2>/dev/null
@@ -30,5 +33,7 @@ if [ $RC -eq 0 ]; then
     echo "Hold the power button for 10 seconds to reboot the unit."
 else
     echo "CLUSTERMAP_UNINSTALL_FAILED (code $RC). Read the messages above."
+    echo "To send logs: move COLLECT.txt up into the ClusterMap folder of the card"
+    echo "and run the SD update again; then attach ClusterMap/update_result.txt."
 fi
 exit 0

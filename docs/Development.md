@@ -260,17 +260,22 @@ decoder therefore runs with `deblocking_filter = 0`, as FFmpeg's own
 postponed filtering does. At the end of the slice the decoder waits for
 the row in progress (raising the thread's priority meanwhile) and filters
 what is left itself, so a thread starved of CPU costs at most a row. The
-player gives it priority 11 (`GAL_PLAYER_DEBLOCK_THREAD`,
-`GAL_PLAYER_DEBLOCK_PRIORITY`) and logs once a minute how much of the rows
-it took (`deblock:`). The decoder runs at 16, as gal spawns the player; the
-unit's interface at 13 and 14; its background programs, its own navigation
-most of all (about 0.6 of a core), at 10. At 9 (1.4.2-beta2) the thread got
-a third of a core and 58 to 69 % of the rows, the decoder 12 % less time a
-picture than 1.4.1 (car test, same data rate); at 11 it gets about half a
-core and 95 %: 18.5 % less time a picture, about 25 pictures a second and
-90 ms behind the phone, with the unit's processor fully used while the map
-moves (no audio drop-outs or timeouts in the system log; the navigation got
-less). All four patches give FFmpeg's C code's pictures bit for bit.
+player gives it priority 10 (`GAL_PLAYER_DEBLOCK_THREAD`,
+`GAL_PLAYER_DEBLOCK_PRIORITY`; 11 in 1.4.2) and logs once a minute how much
+of the rows it took (`deblock:`). The decoder runs at 16, as gal spawns the
+player; the unit's interface at 13 and 14; its background programs, its own
+navigation most of all (about 0.6 of a core), at 10. At 9 (1.4.2-beta2) the
+thread got a third of a core and 58 to 69 % of the rows, the decoder 12 %
+less time a picture than 1.4.1 (car test, same data rate); at 11 (1.4.2) it
+got about half a core and 95 %: 18.5 % less time a picture, about 25
+pictures a second and 90 ms behind the phone, with the unit's processor
+fully used while the map moves (27 of 32 samples at 99-100 %, against none
+at 9; no audio drop-outs or timeouts in the system log; the navigation got
+less). That full use had a cost the logs did not show: menus felt slow,
+because the work behind them (the Java interface's worker threads, media,
+the file system) runs at 10 too, and 11 always came first. 1.4.3 therefore
+runs the thread at 10, where it takes turns with them (not measured in the
+car yet). All four patches give FFmpeg's C code's pictures bit for bit.
 
 Where the decoding work goes (`tests/neon/run.sh prof`, map-like streams,
 1.4.1-beta1): entropy decoding and macroblock set-up 21 to 31 %, motion
@@ -310,8 +315,12 @@ put beside the test streams in the volume's `streams` folder (the 1.4.2
 numbers come from the first 600 pictures of the Superb's, kept there as
 `car600.h264` and not in the repository, as it shows where the car drove).
 
-The menu screen only reaches the unit with the software update when its
-version there is higher than the installed one. `tools/make_metainfo.py`
+The software update copies the menu screen to the unit only when its
+version there is higher than the installed one. The green menu's Install
+puts the package's screen in place itself after an install has worked,
+whenever it differs from the unit's (its entries pointed at the card it runs
+from), so a rebuilt package with the same version also brings its menu
+along. `tools/make_metainfo.py`
 derives it from the package name: `X.Y.Z-betaN` counts as
 X·10000 + Y·1000 + Z·100 + N and a release as N = 99, whatever follows
 (`-skoda`). So `v1.4.0-beta2` is 14002 and `v1.4.0` 14099: just count the

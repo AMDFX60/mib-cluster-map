@@ -3,7 +3,7 @@
 # check names the report it came from. Run from anywhere:
 #   sh tests/regression_guards.sh
 # build_local.sh runs it before it packs a card. Adapted from upstream
-# MacsInSpace/mib-cluster-map tests/regression_guards.sh (guards 1, 3 and 5;
+# MacsInSpace/mib-cluster-map tests/regression_guards.sh (guards 1, 3, 5 and 14;
 # its guard 6 is tools/unit_shell_lint.py rule E1 here).
 ROOT=`dirname "$0"`/..
 cd "$ROOT" || exit 2
@@ -38,6 +38,20 @@ done
 for f in `sed -n 's|.*"\$PKG/scripts/\([a-z_]*\.sh\)".*|\1|p' greenmenu/GEM/*.sh | sort -u`; do
     grep -q "scripts/$f" build_local.sh || bad "a menu script calls scripts/$f, which build_local.sh does not pack"
 done
+
+# 4. Upstream a918869 (#66): nothing is written to the unit before the install
+#    has worked. The green menu's Install puts the menu screen in place only
+#    in refresh_menu, called once enable_hook.sh returned 0; common.sh, which
+#    every menu script loads (Save logs too), writes nothing under /mnt/app.
+grep -n 'engdefs\|mount -uw /mnt/app' greenmenu/GEM/common.sh | grep -v '^[0-9]*:[ 	]*#' | grep -q . &&
+    bad "common.sh writes to /mnt/app on load; only install.sh's refresh_menu may write the menu (#66)"
+awk '/^refresh_menu\(\)/ { inf = 1 } inf && /^}/ { inf = 0; next }
+     !inf && /ENGDEFS\/(aa-)?cluster-map\.esd/ && !/^[ \t]*#/ { print FILENAME ":" FNR ": " $0 }' greenmenu/GEM/install.sh | grep -q . &&
+    bad "install.sh changes the menu screen outside refresh_menu (#66)"
+awk '/^[ \t]*refresh_menu[ \t]*$/ { print prev } { prev = $0 }' greenmenu/GEM/install.sh | grep -v 'if \[ \$RC -eq 0 \]; then' | grep -q . &&
+    bad "install.sh calls refresh_menu other than right after if [ \$RC -eq 0 ] (#66)"
+grep -q '^[ 	]*refresh_menu[ 	]*$' greenmenu/GEM/install.sh ||
+    bad "install.sh no longer calls refresh_menu: the green menu's Install keeps an old menu screen (upstream #183)"
 
 if [ $FAIL = 0 ]; then echo "regression guards ok"; fi
 exit $FAIL

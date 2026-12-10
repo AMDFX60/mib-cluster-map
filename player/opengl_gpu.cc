@@ -96,16 +96,19 @@ static int   g_ffmpegSkipLoopFilter = AVDISCARD_NONREF; // Default: noref elimin
 /*
  * Deblocking, 43 % of the decoding work, on a second core (1.4.2): the
  * decoder thread has that much less to do per picture. The thread runs at
- * 11: above the unit's background programs at 10 (its own navigation among
- * them), below its interface (13, 14), gal and the decoder (16). At 9, below
- * them all, it got only a third of a core on the Superb and took 58 to 69 %
- * of the rows; at 11 about half a core and 95 % (car tests 1.4.2-beta2).
- * When it falls behind, the decoder finishes the picture's rows itself.
+ * 10, the priority of the unit's own background work (its navigation, the
+ * Java interface's worker threads, media, file system), so it takes turns
+ * with them; below its interface (13, 14), gal and the decoder (16). At 9,
+ * below them all, it got only a third of a core on the Superb and took 58 to
+ * 69 % of the rows; at 11 (1.4.2) about half a core and 95 %, but the unit
+ * was then fully used in 27 of 32 samples and menus behind it felt slow
+ * (car tests 1.4.2-beta2, owner's report for 1.4.2). When it falls behind,
+ * the decoder finishes the picture's rows itself.
  * GAL_PLAYER_DEBLOCK_THREAD=0 puts it back into the decoder thread;
  * GAL_PLAYER_DEBLOCK_PRIORITY sets the thread's priority (0 = the decoder's).
  */
 static bool  g_deblockThread        = true;
-static int   g_deblockPriority      = 11;
+static int   g_deblockPriority      = 10;
 static int   g_idleMaxBytes         = 0;      // Stationary frame threshold (default: 0 = disabled for pure 30 FPS)
 static int   g_idleHeartbeatHz      = 0;      // Stationary heartbeat keepalive rate in Hz (default: 0 = disabled)
 static bool  g_loopFile             = false;

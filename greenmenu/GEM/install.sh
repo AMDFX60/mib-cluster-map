@@ -5,13 +5,58 @@
 #   2. otherwise the turn-by-turn arrows, where that jar is known to work;
 #   3. otherwise nothing: NOT SUPPORTED (the update then collects porting files).
 echo "Phone map on the digital cluster: install"
-# The menu screen of v1.0.0 was called aa-cluster-map.esd and runs scripts from
-# an AAClusterMap folder that newer cards do not have. Once this version's
-# screen is on the unit, the old one only leads nowhere, so it goes.
 ENGDEFS=/mnt/app/eso/hmi/engdefs
-if [ -f $ENGDEFS/aa-cluster-map.esd ] && [ -f $ENGDEFS/cluster-map.esd ]; then
-    mount -uw /mnt/app 2>/dev/null && rm -f $ENGDEFS/aa-cluster-map.esd && echo "Removed the old AAClusterMap menu screen."; mount -ur /mnt/app 2>/dev/null
-fi
+# Exit 0 when both files hold the same lines. The unit has no cmp, and a size
+# check misses a changed label of the same length.
+same_lines()
+{
+    awk 'NR == FNR { a[FNR] = $0; n = FNR; next }
+         { if (FNR > n || a[FNR] != $0) d = 1; m = FNR }
+         END { exit (d || m != n) ? 1 : 0 }' "$1" "$2" 2>/dev/null
+}
+# Put this package's menu screen in place once an install has worked: nothing
+# on the unit changes before that (upstream a918869, #66).
+refresh_menu()
+{
+    # The menu screen of v1.0.0 was called aa-cluster-map.esd and runs scripts
+    # from an AAClusterMap folder that newer cards do not have. Once this
+    # version's screen is on the unit, the old one only leads nowhere.
+    if [ -f $ENGDEFS/aa-cluster-map.esd ] && [ -f $ENGDEFS/cluster-map.esd ]; then
+        mount -uw /mnt/app 2>/dev/null && rm -f $ENGDEFS/aa-cluster-map.esd && echo "Removed the old AAClusterMap menu screen."; mount -ur /mnt/app 2>/dev/null
+    fi
+    # The screen itself comes with the SD update (Custom/GreenMenu), and only
+    # with a higher Version in metainfo2.txt, so an install from this menu
+    # kept the old screen (upstream f087f25, #183). Put this package's screen
+    # in place, its entries pointed at the card this install runs from (a
+    # second slot or a USB stick is not /fs/sda0, upstream #109), when it
+    # differs from the unit's. The menu reads it when the centre screen
+    # starts, so it shows after the reboot the install asks for anyway.
+    MENU_NEW="$PKG/GEM/cluster-map.esd"
+    MENU_TMP=/tmp/clustermap-menu.esd
+    case "$VOLUME" in
+        /fs/*)
+            if [ -f $ENGDEFS/cluster-map.esd ] && [ -r "$MENU_NEW" ] &&
+               sed "s|\"/[^\"]*/ClusterMap/GEM/|\"$VOLUME/ClusterMap/GEM/|" "$MENU_NEW" > $MENU_TMP 2>/dev/null &&
+               [ -s $MENU_TMP ]; then
+                if same_lines $MENU_TMP $ENGDEFS/cluster-map.esd; then
+                    echo "Green menu: its screen is already this version's."
+                elif mount -uw /mnt/app 2>/dev/null; then
+                    if cp $MENU_TMP $ENGDEFS/cluster-map.esd.new 2>/dev/null &&
+                       mv $ENGDEFS/cluster-map.esd.new $ENGDEFS/cluster-map.esd 2>/dev/null; then
+                        echo "Green menu: its screen is now this version's (after the reboot)."
+                    else
+                        rm -f $ENGDEFS/cluster-map.esd.new 2>/dev/null
+                        echo "Green menu: could not update its screen (harmless); the SD update does."
+                    fi
+                    mount -ur /mnt/app 2>/dev/null
+                else
+                    echo "Green menu: could not update its screen (harmless); the SD update does."
+                fi
+            fi
+            rm -f $MENU_TMP 2>/dev/null ;;
+    esac
+    return 0
+}
 echo "Head unit: $FAMILY"
 echo "Firmware train: $TRAIN"
 # Before anything changes: a unit without a command the scripts need stops
@@ -56,6 +101,7 @@ if train_supported; then
     RC=$?
     echo
     if [ $RC -eq 0 ]; then
+        refresh_menu
         echo "CLUSTERMAP_INSTALL_OK"
     else
         echo "CLUSTERMAP_INSTALL_FAILED (code $RC). Read the messages above."

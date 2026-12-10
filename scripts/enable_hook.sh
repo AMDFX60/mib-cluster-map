@@ -446,6 +446,27 @@ if [ -r "$CARD_ROOT/gal_dualscreen.conf" ]; then
         else
             cp "$OWNER_SAVED" /tmp/clustermap_owner_prev.conf 2>/dev/null && KEEP_FROM=saved || :
         fi
+        # 1.4.3 runs the deblocking thread at 10 instead of 11 (menus were
+        # slow with the unit fully used). A 1.4.2 unit can hold 11 as its own
+        # line from the 1.4.2-beta2 car test, which would otherwise come back
+        # at every install. Only that exact line is dropped, and only when a
+        # 1.4.2 package is replaced; 11 set on the new card is used as usual.
+        # /tmp is /dev/shmem, which has no rename: written back with cp.
+        case "$PKG_LAST" in
+            v1.4.2*)
+                if [ -n "$KEEP_FROM" ] && [ "$PKG_NOW" != "$PKG_LAST" ] &&
+                   grep -q '^GAL_PLAYER_DEBLOCK_PRIORITY=11[ 	]*$' /tmp/clustermap_owner_prev.conf 2>/dev/null; then
+                    if grep -v '^GAL_PLAYER_DEBLOCK_PRIORITY=11[ 	]*$' /tmp/clustermap_owner_prev.conf > /tmp/clustermap_owner_prev.new 2>/dev/null; then
+                        :
+                    else
+                        : > /tmp/clustermap_owner_prev.new
+                    fi
+                    if cp /tmp/clustermap_owner_prev.new /tmp/clustermap_owner_prev.conf 2>/dev/null; then
+                        echo "Settings: GAL_PLAYER_DEBLOCK_PRIORITY=11 from $PKG_LAST not carried over; this package uses 10 (set it on the card to keep 11)."
+                    fi
+                    rm -f /tmp/clustermap_owner_prev.new 2>/dev/null || :
+                fi ;;
+        esac
     elif [ "$KEEP_SETTINGS" != 0 ] && [ ! -r "$OWNER_SAVED" ] && [ -r "$CONF_COPY" ]; then
         # Installed by a release that saved no owner lines (v1.1.1, beta18 or
         # older). Its copy cannot tell the owner's lines from the ones that
